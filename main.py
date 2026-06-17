@@ -88,6 +88,8 @@ def create_handoff(handoff: schemas.HandoffCreate, db: Session = Depends(get_db)
     to_shift = crud.get_shift(db, shift_id=handoff.to_shift_id)
     if to_shift is None:
         raise HTTPException(status_code=404, detail="接班班次不存在")
+    if not to_shift.is_active:
+        raise HTTPException(status_code=400, detail="接班班次已关闭，无法作为接班班次")
     return crud.create_handoff(db=db, handoff=handoff)
 
 
