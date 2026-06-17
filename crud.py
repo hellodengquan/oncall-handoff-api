@@ -66,46 +66,50 @@ def get_handoffs_by_shift(db: Session, shift_id: int):
 
 
 def create_handoff(db: Session, handoff: schemas.HandoffCreate):
-    db_handoff = models.Handoff(
-        from_shift_id=handoff.from_shift_id,
-        to_shift_id=handoff.to_shift_id,
-        handoff_notes=handoff.handoff_notes,
-        handed_by=handoff.handed_by,
-        received_by=handoff.received_by,
-    )
-    
-    open_risks = db.query(models.RiskItem).filter(
-        models.RiskItem.shift_id == handoff.from_shift_id,
-        models.RiskItem.status == "open"
-    ).all()
-    
-    for risk in open_risks:
-        new_risk = models.RiskItem(
-            shift_id=handoff.to_shift_id,
-            title=risk.title,
-            description=risk.description,
-            severity=risk.severity,
-            status="open",
-            assignee=risk.assignee,
-            rolled_over=True,
-            original_shift_id=risk.original_shift_id if risk.original_shift_id else risk.shift_id,
+    try:
+        db_handoff = models.Handoff(
+            from_shift_id=handoff.from_shift_id,
+            to_shift_id=handoff.to_shift_id,
+            handoff_notes=handoff.handoff_notes,
+            handed_by=handoff.handed_by,
+            received_by=handoff.received_by,
         )
-        risk.status = "rolled_over"
-        db.add(new_risk)
-    
-    from_shift = get_shift(db, handoff.from_shift_id)
-    if from_shift:
-        from_shift.is_active = False
-        from_shift.end_time = datetime.utcnow()
-    
-    to_shift = get_shift(db, handoff.to_shift_id)
-    if to_shift:
-        to_shift.is_active = True
-    
-    db.add(db_handoff)
-    db.commit()
-    db.refresh(db_handoff)
-    return db_handoff
+
+        open_risks = db.query(models.RiskItem).filter(
+            models.RiskItem.shift_id == handoff.from_shift_id,
+            models.RiskItem.status == "open"
+        ).all()
+
+        for risk in open_risks:
+            new_risk = models.RiskItem(
+                shift_id=handoff.to_shift_id,
+                title=risk.title,
+                description=risk.description,
+                severity=risk.severity,
+                status="open",
+                assignee=risk.assignee,
+                rolled_over=True,
+                original_shift_id=risk.original_shift_id if risk.original_shift_id else risk.shift_id,
+            )
+            risk.status = "rolled_over"
+            db.add(new_risk)
+
+        from_shift = get_shift(db, handoff.from_shift_id)
+        if from_shift:
+            from_shift.is_active = False
+            from_shift.end_time = datetime.utcnow()
+
+        to_shift = get_shift(db, handoff.to_shift_id)
+        if to_shift:
+            to_shift.is_active = True
+
+        db.add(db_handoff)
+        db.commit()
+        db.refresh(db_handoff)
+        return db_handoff
+    except Exception:
+        db.rollback()
+        raise
 
 
 def get_risk_item(db: Session, risk_id: int):

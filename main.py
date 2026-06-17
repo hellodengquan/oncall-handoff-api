@@ -78,9 +78,13 @@ def get_shift_summary(shift_id: int, db: Session = Depends(get_db)):
 
 @app.post("/handoffs/", response_model=schemas.Handoff, tags=["交接管理"])
 def create_handoff(handoff: schemas.HandoffCreate, db: Session = Depends(get_db)):
+    if handoff.from_shift_id == handoff.to_shift_id:
+        raise HTTPException(status_code=400, detail="交班班次与接班班次不能相同")
     from_shift = crud.get_shift(db, shift_id=handoff.from_shift_id)
     if from_shift is None:
         raise HTTPException(status_code=404, detail="交班班次不存在")
+    if not from_shift.is_active:
+        raise HTTPException(status_code=400, detail="交班班次已关闭，无法再次交接")
     to_shift = crud.get_shift(db, shift_id=handoff.to_shift_id)
     if to_shift is None:
         raise HTTPException(status_code=404, detail="接班班次不存在")
