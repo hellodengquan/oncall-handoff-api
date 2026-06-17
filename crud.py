@@ -122,7 +122,10 @@ def get_risk_items(db: Session, skip: int = 0, limit: int = 100, status: str = N
         query = query.filter(models.RiskItem.status == status)
     if shift_id:
         query = query.filter(models.RiskItem.shift_id == shift_id)
-    return query.order_by(models.RiskItem.created_at.desc()).offset(skip).limit(limit).all()
+    query = query.order_by(models.RiskItem.created_at.desc()).offset(skip)
+    if limit is not None:
+        query = query.limit(limit)
+    return query.all()
 
 
 def create_risk_item(db: Session, risk: schemas.RiskItemCreate):
@@ -176,12 +179,12 @@ def get_shift_summary(db: Session, shift_id: int):
     shift = get_shift(db, shift_id)
     if not shift:
         return None
-    all_risks = get_risk_items(db, shift_id=shift_id)
+    all_risks = get_risk_items(db, shift_id=shift_id, limit=None)
     total = len(all_risks)
     open_count = len([r for r in all_risks if r.status == "open"])
     resolved_count = len([r for r in all_risks if r.status == "resolved"])
-    rolled_over_count = len([r for r in all_risks if r.rolled_over])
-    
+    rolled_over_count = len([r for r in all_risks if r.status == "rolled_over"])
+
     return schemas.HandoffSummary(
         shift_id=shift.id,
         shift_name=shift.shift_name,

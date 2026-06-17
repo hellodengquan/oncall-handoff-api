@@ -232,12 +232,79 @@ class TestHandoffTransactionIntegrity:
         assert summary1["total_risks"] == 3
         assert summary1["open_risks"] == 0
         assert summary1["resolved_risks"] == 0
-        assert summary1["rolled_over_risks"] == 0
+        assert summary1["rolled_over_risks"] == 3
 
         assert summary2["total_risks"] == 3
         assert summary2["open_risks"] == 3
         assert summary2["resolved_risks"] == 0
-        assert summary2["rolled_over_risks"] == 3
+        assert summary2["rolled_over_risks"] == 0
+
+    def test_shift_summary_rolled_over_after_multi_handoff(self):
+        shift1 = create_shift("白班", "2026-06-18", "张三")
+        shift2 = create_shift("夜班", "2026-06-18", "李四")
+        shift3 = create_shift("中班", "2026-06-19", "王五")
+
+        create_risk(shift1["id"], "风险1", "high")
+        create_risk(shift1["id"], "风险2", "medium")
+
+        create_handoff(shift1["id"], shift2["id"])
+        create_handoff(shift2["id"], shift3["id"])
+
+        summary1 = client.get(f"/shifts/{shift1['id']}/summary").json()
+        summary2 = client.get(f"/shifts/{shift2['id']}/summary").json()
+        summary3 = client.get(f"/shifts/{shift3['id']}/summary").json()
+
+        assert summary1["total_risks"] == 2
+        assert summary1["open_risks"] == 0
+        assert summary1["rolled_over_risks"] == 2
+
+        assert summary2["total_risks"] == 2
+        assert summary2["open_risks"] == 0
+        assert summary2["rolled_over_risks"] == 2
+
+        assert summary3["total_risks"] == 2
+        assert summary3["open_risks"] == 2
+        assert summary3["rolled_over_risks"] == 0
+
+    def test_shift_summary_exceeds_default_pagination_limit(self):
+        shift = create_shift("白班", "2026-06-18", "张三")
+        for i in range(105):
+            create_risk(shift["id"], f"风险{i:03d}", "low")
+
+        summary = client.get(f"/shifts/{shift['id']}/summary").json()
+
+        assert summary["total_risks"] == 105
+        assert summary["open_risks"] == 105
+        assert summary["resolved_risks"] == 0
+        assert summary["rolled_over_risks"] == 0
+
+    def test_shift_summary_mixed_status_counts(self):
+        shift1 = create_shift("白班", "2026-06-18", "张三")
+        shift2 = create_shift("夜班", "2026-06-18", "李四")
+
+        r1 = create_risk(shift1["id"], "滚动风险", "high")
+        r2 = create_risk(shift1["id"], "解决风险", "medium")
+        r3 = create_risk(shift1["id"], "未处理风险", "low")
+
+        client.put(
+            f"/risks/{r2['id']}",
+            json={"status": "resolved", "resolution": "已修复"},
+        )
+
+        create_handoff(shift1["id"], shift2["id"])
+
+        summary1 = client.get(f"/shifts/{shift1['id']}/summary").json()
+        summary2 = client.get(f"/shifts/{shift2['id']}/summary").json()
+
+        assert summary1["total_risks"] == 3
+        assert summary1["open_risks"] == 0
+        assert summary1["resolved_risks"] == 1
+        assert summary1["rolled_over_risks"] == 2
+
+        assert summary2["total_risks"] == 2
+        assert summary2["open_risks"] == 2
+        assert summary2["resolved_risks"] == 0
+        assert summary2["rolled_over_risks"] == 0
 
     def test_rejected_handoff_does_not_modify_anything(self):
         shift1 = create_shift("白班", "2026-06-18", "张三")
