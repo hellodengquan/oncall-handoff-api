@@ -90,6 +90,7 @@ def create_handoff(db: Session, handoff: schemas.HandoffCreate):
             rolled_over=True,
             original_shift_id=risk.original_shift_id if risk.original_shift_id else risk.shift_id,
         )
+        risk.status = "rolled_over"
         db.add(new_risk)
     
     from_shift = get_shift(db, handoff.from_shift_id)
